@@ -317,3 +317,21 @@ body {
   vertical-align: middle;
   margin: 0 4px;
 }   
+
+.coming-soon {
+  text-align: center;
+  padding: 60px 20px;
+  color: #888;
+}
+
+.coming-soon h3 {
+  color: #e0e0e0;
+  margin-bottom: 12px;
+  font-size: 20px;
+}
+
+.coming-soon-sub {
+  font-size: 13px;
+  margin-top: 8px;
+  color: #666;
+}   

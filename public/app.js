@@ -40,9 +40,19 @@ async function loadEvents() {
     const data = await res.json();
 
     if (!Array.isArray(data) || data.length === 0) {
-      gamesContainer.innerHTML = '<p class="loading">No upcoming games found for this league.</p>';
+      if (currentLeague === 'ncaaw') {
+        gamesContainer.innerHTML = `
+          <div class="coming-soon">
+            <h3>NCAAW Odds Coming Soon</h3>
+            <p>Women's college basketball odds are not yet available on the free tier.</p>
+            <p class="coming-soon-sub">Check back during the season when books add NCAAW markets.</p>
+          </div>
+        `;
+      } else {
+        gamesContainer.innerHTML = '<p class="loading">No upcoming games found for this league right now. Try again during the season.</p>';
+      }
       return;
-    }
+    }   
 
     // Sort by date (soonest first)
     data.sort((a, b) => new Date(a.commence_time) - new Date(b.commence_time));

@@ -101,13 +101,15 @@ body {
 /* Odds Buttons */
 .odds-row {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   padding: 0 16px 16px;
+  flex-wrap: wrap;
 }
 
 .odds-group {
   flex: 1;
-}
+  min-width: 100px;
+}   
 
 .odds-group-label {
   font-size: 11px;
@@ -118,27 +120,26 @@ body {
 
 .odds-btn {
   width: 100%;
-  padding: 10px;
+  padding: 10px 8px;
   border: 2px solid #0f3460;
   border-radius: 6px;
   background: #1a1a2e;
   color: #e0e0e0;
   cursor: pointer;
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
   transition: all 0.15s;
 }
 
-.odds-btn:hover {
-  border-color: #e94560;
-  background: #1f1f3a;
+.odds-btn strong {
+  color: #2ecc71;
+  font-size: 14px;
 }
 
-.odds-btn.selected {
-  border-color: #e94560;
-  background: #e94560;
+.odds-btn.selected strong {
   color: white;
-}
+}   
 
 /* Parlay Bar (fixed bottom) */
 .parlay-bar {

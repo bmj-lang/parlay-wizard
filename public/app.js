@@ -24,89 +24,229 @@ document.querySelectorAll('.league-btn').forEach(btn => {
   });
 });
 
-// ─── LOAD EVENTS FROM OUR SERVER ───
+// ─── LOAD EVENTS WITH ODDS FROM OUR SERVER ───
 async function loadEvents() {
   gamesContainer.innerHTML = '<p class="loading">Loading games...</p>';
 
   try {
     const res = await fetch(`/api/events?league=${currentLeague}`);
+
+    if (!res.ok) {
+      const err = await res.json();
+      gamesContainer.innerHTML = `<p class="loading">Error: ${err.error || res.status}</p>`;
+      return;
+    }
+
     const data = await res.json();
 
     if (!Array.isArray(data) || data.length === 0) {
-      gamesContainer.innerHTML = '<p class="loading">No upcoming games found.</p>';
+      gamesContainer.innerHTML = '<p class="loading">No upcoming games found for this league.</p>';
       return;
     }
 
     // Sort by date (soonest first)
-    data.sort((a, b) => new Date(a.start_time) - new Date(b.start_time));
+    data.sort((a, b) => new Date(a.commence_time) - new Date(b.commence_time));
 
     // Show only the next 10 games
     const games = data.slice(0, 10);
     renderGames(games);
   } catch (err) {
     console.error(err);
-    gamesContainer.innerHTML = '<p class="loading">Error loading games. Check console.</p>';
+    gamesContainer.innerHTML = '<p class="loading">Error loading games. Check browser console (F12).</p>';
   }
-}
+}   
 
-// ─── RENDER GAME CARDS ───
+// ─── RENDER GAME CARDS WITH REAL ODDS ───
 function renderGames(games) {
   gamesContainer.innerHTML = '';
 
   games.forEach(game => {
-    const home = game.home_team || game.home || 'Home';
-    const away = game.away_team || game.away || 'Away';
-    const time = new Date(game.start_time).toLocaleString('en-US', {
+    const home = game.home_team || 'Home';
+    const away = game.away_team || 'Away';
+    const time = new Date(game.commence_time).toLocaleString('en-US', {
       weekday: 'short', month: 'short', day: 'numeric',
       hour: 'numeric', minute: '2-digit'
     });
+
+    // ─── EXTRACT BEST ODDS ACROSS ALL BOOKS ───
+    const odds = extractBestOdds(game);
 
     const card = document.createElement('div');
     card.className = 'game-card';
     card.innerHTML = `
       <div class="game-header">
         <span class="game-time">${time}</span>
-      </div>
-      <div class="game-teams">
-        <span class="team away">${away}</span>
-        <span class="team home">${home}</span>
+        <span class="game-teams-label">${away} at ${home}</span>
       </div>
       <div class="odds-row" data-event-id="${game.id}">
         <div class="odds-group">
           <div class="odds-group-label">Moneyline</div>
-          <button class="odds-btn" data-market="moneyline" data-selection="away" data-odds="" data-label="${away} ML">
-            ${away} ML
+          <button class="odds-btn" data-market="h2h" data-selection="away"
+            data-odds="${odds.awayML}" data-american="${odds.awayMLAmerican}"
+            data-book="${odds.awayMLBook}"
+            data-label="${away} ML">
+            ${away}<br><strong>${odds.awayMLAmerican}</strong>
           </button>
         </div>
         <div class="odds-group">
           <div class="odds-group-label">Moneyline</div>
-          <button class="odds-btn" data-market="moneyline" data-selection="home" data-odds="" data-label="${home} ML">
-            ${home} ML
+          <button class="odds-btn" data-market="h2h" data-selection="home"
+            data-odds="${odds.homeML}" data-american="${odds.homeMLAmerican}"
+            data-book="${odds.homeMLBook}"
+            data-label="${home} ML">
+            ${home}<br><strong>${odds.homeMLAmerican}</strong>
           </button>
         </div>
         <div class="odds-group">
           <div class="odds-group-label">Spread</div>
-          <button class="odds-btn" data-market="spread" data-selection="away" data-odds="" data-label="${away} Spread">
-            ${away} Spread
+          <button class="odds-btn" data-market="spreads" data-selection="away"
+            data-odds="${odds.awaySpread}" data-american="${odds.awaySpreadAmerican}"
+            data-book="${odds.awaySpreadBook}"
+            data-label="${away} Spread">
+            ${away} ${odds.awaySpreadLine}<br><strong>${odds.awaySpreadAmerican}</strong>
           </button>
         </div>
         <div class="odds-group">
           <div class="odds-group-label">Spread</div>
-          <button class="odds-btn" data-market="spread" data-selection="home" data-odds="" data-label="${home} Spread">
-            ${home} Spread
+          <button class="odds-btn" data-market="spreads" data-selection="home"
+            data-odds="${odds.homeSpread}" data-american="${odds.homeSpreadAmerican}"
+            data-book="${odds.homeSpreadBook}"
+            data-label="${home} Spread">
+            ${home} ${odds.homeSpreadLine}<br><strong>${odds.homeSpreadAmerican}</strong>
+          </button>
+        </div>
+        <div class="odds-group">
+          <div class="odds-group-label">Total</div>
+          <button class="odds-btn" data-market="totals" data-selection="over"
+            data-odds="${odds.overTotal}" data-american="${odds.overTotalAmerican}"
+            data-book="${odds.overTotalBook}"
+            data-label="Over ${odds.totalLine}">
+            Over ${odds.totalLine}<br><strong>${odds.overTotalAmerican}</strong>
+          </button>
+        </div>
+        <div class="odds-group">
+          <div class="odds-group-label">Total</div>
+          <button class="odds-btn" data-market="totals" data-selection="under"
+            data-odds="${odds.underTotal}" data-american="${odds.underTotalAmerican}"
+            data-book="${odds.underTotalBook}"
+            data-label="Under ${odds.totalLine}">
+            Under ${odds.totalLine}<br><strong>${odds.underTotalAmerican}</strong>
           </button>
         </div>
       </div>
     `;
 
-    // Attach click handlers to odds buttons
+    // Attach click handlers
     card.querySelectorAll('.odds-btn').forEach(btn => {
       btn.addEventListener('click', () => selectLeg(btn, game));
     });
 
     gamesContainer.appendChild(card);
   });
+}   
+
+// ─── EXTRACT BEST ODDS FROM PROPLINE BULK RESPONSE ───
+// The response structure is:
+// game.bookmakers[] → each has .key (book name) and .markets[]
+// Each market has .key (e.g. "h2h", "spreads", "totals") and .outcomes[]
+// Each outcome has: .name, .description (team/player), .price (american), .point (line)
+function extractBestOdds(game) {
+  const result = {
+    awayML: 0, awayMLAmerican: 'N/A', awayMLBook: '',
+    homeML: 0, homeMLAmerican: 'N/A', homeMLBook: '',
+    awaySpread: 0, awaySpreadAmerican: 'N/A', awaySpreadBook: '', awaySpreadLine: '',
+    homeSpread: 0, homeSpreadAmerican: 'N/A', homeSpreadBook: '', homeSpreadLine: '',
+    overTotal: 0, overTotalAmerican: 'N/A', overTotalBook: '',
+    underTotal: 0, underTotalAmerican: 'N/A', underTotalBook: '',
+    totalLine: ''
+  };
+
+  const bookmakers = game.bookmakers || [];
+  const home = game.home_team || '';
+  const away = game.away_team || '';
+
+  bookmakers.forEach(book => {
+    const markets = book.markets || [];
+
+    markets.forEach(market => {
+      const outcomes = market.outcomes || [];
+
+      if (market.key === 'h2h') {
+        // Moneyline: find best (highest decimal) price for each team
+        outcomes.forEach(o => {
+          const decimal = americanToDecimal(o.price);
+          if (o.description === away && decimal > result.awayML) {
+            result.awayML = decimal;
+            result.awayMLAmerican = formatAmerican(o.price);
+            result.awayMLBook = book.title || book.key;
+          }
+          if (o.description === home && decimal > result.homeML) {
+            result.homeML = decimal;
+            result.homeMLAmerican = formatAmerican(o.price);
+            result.homeMLBook = book.title || book.key;
+          }
+        });
+      }
+
+      if (market.key === 'spreads') {
+        outcomes.forEach(o => {
+          const decimal = americanToDecimal(o.price);
+          if (o.description === away && decimal > result.awaySpread) {
+            result.awaySpread = decimal;
+            result.awaySpreadAmerican = formatAmerican(o.price);
+            result.awaySpreadBook = book.title || book.key;
+            result.awaySpreadLine = o.point !== undefined ? `${o.point}` : '';
+          }
+          if (o.description === home && decimal > result.homeSpread) {
+            result.homeSpread = decimal;
+            result.homeSpreadAmerican = formatAmerican(o.price);
+            result.homeSpreadBook = book.title || book.key;
+            result.homeSpreadLine = o.point !== undefined ? `${o.point}` : '';
+          }
+        });
+      }
+
+      if (market.key === 'totals') {
+        outcomes.forEach(o => {
+          const decimal = americanToDecimal(o.price);
+          if (o.name === 'Over') {
+            result.totalLine = o.point !== undefined ? o.point : '';
+            if (decimal > result.overTotal) {
+              result.overTotal = decimal;
+              result.overTotalAmerican = formatAmerican(o.price);
+              result.overTotalBook = book.title || book.key;
+            }
+          }
+          if (o.name === 'Under') {
+            result.totalLine = o.point !== undefined ? o.point : '';
+            if (decimal > result.underTotal) {
+              result.underTotal = decimal;
+              result.underTotalAmerican = formatAmerican(o.price);
+              result.underTotalBook = book.title || book.key;
+            }
+          }
+        });
+      }
+    });
+  });
+
+  return result;
 }
+
+// ─── ODDS CONVERSION HELPERS ───
+function americanToDecimal(american) {
+  if (american >= 100) {
+    return 1 + (american / 100);
+  } else if (american <= -100) {
+    return 1 + (100 / Math.abs(american));
+  }
+  return 2.0; // default even
+}
+
+function formatAmerican(american) {
+  if (american > 0) return `+${american}`;
+  return `${american}`;
+}   
 
 // ─── SELECT A LEG ───
 function selectLeg(btn, game) {
@@ -114,7 +254,7 @@ function selectLeg(btn, game) {
   const market = btn.dataset.market;
   const selection = btn.dataset.selection;
   const label = btn.dataset.label;
-  const odds = parseFloat(btn.dataset.odds) || 1.91; // default even odds if no real odds
+  const odds = parseFloat(btn.dataset.odds) || 1.91;   
 
   // Remove previously selected leg from same game (one leg per game)
   selectedLegs = selectedLegs.filter(l => l.eventId !== eventId);

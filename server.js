@@ -12,12 +12,11 @@ const PROPLINE_API_KEY = process.env.PROPLINE_API_KEY || 'YOUR_KEY_HERE';
 // ─── Serve static files (HTML, CSS, JS) ───
 app.use(express.static(path.join(__dirname, 'public')));
 
-// ─── API Route: Get events for a league ───
-// The frontend will call: /api/events?league=nfl
+// ─── API Route: Get events WITH odds for a league ───
+// One call returns all games + all odds. Much more efficient than per-game calls.
 app.get('/api/events', async (req, res) => {
   const league = req.query.league || 'nfl';
 
-  // Map our league names to PropLine's sport codes
   const leagueMap = {
     'nfl': 'americanfootball_nfl',
     'nba': 'basketball_nba',
@@ -33,38 +32,25 @@ app.get('/api/events', async (req, res) => {
   }
 
   try {
-    const url = `https://api.prop-line.com/v1/sports/${sport}/events`;
+    // Bulk odds endpoint: returns all events for the sport with bookmakers attached
+    const url = `https://api.prop-line.com/v1/sports/${sport}/odds`;
     const response = await fetch(url, {
-      headers: { 'apiKey': PROPLINE_API_KEY }
+      headers: { 'X-API-Key': PROPLINE_API_KEY }
     });
+
+    if (!response.ok) {
+      const errText = await response.text();
+      console.error(`PropLine returned ${response.status}:`, errText);
+      return res.status(502).json({ error: `PropLine error: ${response.status}` });
+    }
+
     const data = await response.json();
     res.json(data);
   } catch (err) {
     console.error('API Error:', err);
     res.status(500).json({ error: 'Failed to fetch events' });
   }
-});
-
-// ─── API Route: Get odds for a specific event ───
-// The frontend will call: /api/odds?event_id=12345
-app.get('/api/odds', async (req, res) => {
-  const eventId = req.query.event_id;
-  if (!eventId) {
-    return res.status(400).json({ error: 'event_id required' });
-  }
-
-  try {
-    const url = `https://api.prop-line.com/v1/events/${eventId}/odds`;
-    const response = await fetch(url, {
-      headers: { 'apiKey': PROPLINE_API_KEY }
-    });
-    const data = await response.json();
-    res.json(data);
-  } catch (err) {
-    console.error('Odds Error:', err);
-    res.status(500).json({ error: 'Failed to fetch odds' });
-  }
-});
+});   
 
 // ─── Start the server ───
 app.listen(PORT, () => {

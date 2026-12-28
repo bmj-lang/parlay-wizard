@@ -9,6 +9,29 @@ const PORT = process.env.PORT || 3000;
 // You will get this from PropLine (see Part 4)
 const PROPLINE_API_KEY = process.env.PROPLINE_API_KEY || 'YOUR_KEY_HERE';
 
+// ─── SIMPLE IN-MEMORY CACHE ───
+const cache = {};
+const CACHE_TTL = 60000; // 60 seconds
+
+function getCached(key) {
+  if (cache[key] && Date.now() - cache[key].timestamp < CACHE_TTL) {
+    return cache[key].data;
+  }
+  return null;
+}
+
+function setCache(key, data) {
+  cache[key] = { data, timestamp: Date.now() };
+}
+
+// Clean up old cache entries every 5 minutes
+setInterval(() => {
+  const now = Date.now();
+  Object.keys(cache).forEach(k => {
+    if (now - cache[k].timestamp > CACHE_TTL * 5) delete cache[k];
+  });
+}, 300000);   
+
 // ─── Serve static files (HTML, CSS, JS) ───
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -27,6 +50,12 @@ app.get('/api/events', async (req, res) => {
   };
 
   const sport = leagueMap[league];
+    // Check cache first
+  const cacheKey = `events_${sport}`;
+  const cached = getCached(cacheKey);
+  if (cached) {
+    return res.json(cached);
+  }   
   if (!sport) {
     return res.status(400).json({ error: 'Unknown league' });
   }
@@ -45,6 +74,7 @@ app.get('/api/events', async (req, res) => {
     }
 
     const data = await response.json();
+	    setCache(cacheKey, data);   
     res.json(data);
   } catch (err) {
     console.error('API Error:', err);
@@ -84,6 +114,11 @@ app.get('/api/props', async (req, res) => {
   };
 
   const markets = marketKeys[league] || '';
+    const propsCacheKey = `props_${sport}_${eventId}`;
+  const propsCached = getCached(propsCacheKey);
+  if (propsCached) {
+    return res.json(propsCached);
+  }   
 
   try {
     const url = `https://api.prop-line.com/v1/sports/${sport}/events/${eventId}/odds?markets=${markets}`;
@@ -96,6 +131,7 @@ app.get('/api/props', async (req, res) => {
     }
 
     const data = await response.json();
+	    setCache(propsCacheKey, data);   
     res.json(data);
   } catch (err) {
     console.error('Props Error:', err);

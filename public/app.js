@@ -76,7 +76,11 @@ function renderGames(games) {
     card.innerHTML = `
       <div class="game-header">
         <span class="game-time">${time}</span>
-        <span class="game-teams-label">${away} at ${home}</span>
+        <span class="game-teams-label">
+          <img class="team-logo" src="https://a.espncdn.com/i/teamlogos/${currentLeague}/500/${awayAbbrev(game.away_team)}.png" alt="">
+          ${away} at ${home}
+          <img class="team-logo" src="https://a.espncdn.com/i/teamlogos/${currentLeague}/500/${homeAbbrev(game.home_team)}.png" alt="">
+        </span>   
         <button class="props-toggle" data-event-id="${game.id}">Player Props ▾</button>
       </div>   
       <div class="odds-row" data-event-id="${game.id}">
@@ -255,6 +259,57 @@ function americanToDecimal(american) {
 function formatAmerican(american) {
   if (american > 0) return `+${american}`;
   return `${american}`;
+}   
+
+// ─── TEAM ABBREVIATION HELPERS ───
+// ESPN uses specific abbreviations. This is a lookup for common teams.
+// For a full solution, you'd fetch the teams list once and cache it.
+const teamAbbrevs = {
+  // NFL
+  'Buffalo Bills': 'buf', 'Kansas City Chiefs': 'kc', 'San Francisco 49ers': 'sf',
+  'Dallas Cowboys': 'dal', 'New England Patriots': 'ne', 'Baltimore Ravens': 'bal',
+  'Los Angeles Rams': 'lar', 'Philadelphia Eagles': 'phi', 'Green Bay Packers': 'gb',
+  'Detroit Lions': 'det', 'Cincinnati Bengals': 'cin', 'Tampa Bay Buccaneers': 'tb',
+  'Minnesota Vikings': 'min', 'Las Vegas Raiders': 'lv', 'New York Jets': 'nyj',
+  'Arizona Cardinals': 'ari', 'Los Angeles Chargers': 'lac', 'New Orleans Saints': 'no',
+  'Jacksonville Jaguars': 'jax', 'Pittsburgh Steelers': 'pit', 'Miami Dolphins': 'mia',
+  'Carolina Panthers': 'car', 'Atlanta Falcons': 'atl', 'Houston Texans': 'hou',
+  'Indianapolis Colts': 'ind', 'Chicago Bears': 'chi', 'New York Giants': 'nyg',
+  'Seattle Seahawks': 'sea', 'Denver Broncos': 'den', 'Washington Commanders': 'wsh',
+  'Tennessee Titans': 'ten', 'Las Vegas': 'lv',
+  // NBA
+  'Los Angeles Lakers': 'lal', 'Boston Celtics': 'bos', 'Golden State Warriors': 'gs',
+  'Denver Nuggets': 'den', 'Milwaukee Bucks': 'mil', 'Philadelphia 76ers': 'phi',
+  'Dallas Mavericks': 'dal', 'Oklahoma City Thunder': 'okc', 'Miami Heat': 'mia',
+  'Phoenix Suns': 'phx', 'New York Knicks': 'nyk', 'Cleveland Cavaliers': 'cle',
+  'Sacramento Kings': 'sac', 'Minnesota Timberwolves': 'min', 'Orlando Magic': 'orl',
+  'Utah Jazz': 'uta', 'Indiana Pacers': 'ind', 'San Antonio Spurs': 'sas',
+  'Memphis Grizzlies': 'mem', 'Atlanta Hawks': 'atl', 'Brooklyn Nets': 'bkn',
+  'New Orleans Pelicans': 'nop', 'Charlotte Hornets': 'cha', 'Portland Trail Blazers': 'por',
+  'Toronto Raptors': 'tor', 'Houston Rockets': 'hou', 'Los Angeles Clippers': 'lac',
+  'Chicago Bulls': 'chi', 'Washington Wizards': 'wsh', 'Detroit Pistons': 'det',
+  'Phoenix': 'phx',
+  // MLB
+  'New York Yankees': 'nyy', 'Los Angeles Dodgers': 'lad', 'Boston Red Sox': 'bos',
+  'Houston Astros': 'hou', 'Philadelphia Phillies': 'phi', 'Atlanta Braves': 'atl',
+  'San Francisco Giants': 'sf', 'Chicago Cubs': 'chc', 'Milwaukee Brewers': 'mil',
+  'Cleveland Guardians': 'cle', 'Toronto Blue Jays': 'tor', 'Tampa Bay Rays': 'tb',
+  'Detroit Tigers': 'det', 'New York Mets': 'nym', 'St. Louis Cardinals': 'stl',
+  'Arizona Diamondbacks': 'ari', 'Colorado Rockies': 'col', 'San Diego Padres': 'sd',
+  'Seattle Mariners': 'sea', 'Chicago White Sox': 'cws', 'Baltimore Orioles': 'bal',
+  'Washington Nationals': 'wsh', 'Pittsburgh Pirates': 'pit', 'Cincinnati Reds': 'cin',
+  'Kansas City Royals': 'kc', 'Texas Rangers': 'tex', 'Minnesota Twins': 'min',
+  'Los Angeles Angels': 'lan', 'Oakland Athletics': 'oak', 'Miami Marlins': 'mia',
+  'Pittsburgh': 'pit',
+  // College (use school name first 3 letters lowercase as fallback)
+};
+
+function awayAbbrev(teamName) {
+  return teamAbbrevs[teamName] || teamName.replace(/[^a-zA-Z]/g, '').substring(0, 3).toLowerCase();
+}
+
+function homeAbbrev(teamName) {
+  return teamAbbrevs[teamName] || teamName.replace(/[^a-zA-Z]/g, '').substring(0, 3).toLowerCase();
 }   
 
 // ─── SELECT A LEG ───

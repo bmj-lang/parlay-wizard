@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Parlay Wizard</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- League Tabs -->
+  <div class="league-tabs">
+    <button class="league-btn active" data-league="nfl">NFL</button>
+    <button class="league-btn" data-league="nba">NBA</button>
+    <button class="league-btn" data-league="mlb">MLB</button>
+    <button class="league-btn" data-league="ncaaf">NCAAF</button>
+    <button class="league-btn" data-league="ncaam">NCAAM</button>
+    <button class="league-btn" data-league="ncaaw">NCAAW</button>
+  </div>
+
+  <!-- Main Content Area -->
+  <div id="games-container" class="games-container">
+    <p class="loading">Loading games...</p>
+  </div>
+
+  <!-- Parlay Builder (fixed at bottom) -->
+  <div id="parlay-bar" class="parlay-bar">
+    <div class="parlay-info">
+      <span id="leg-count">0 legs</span>
+      <span id="combined-odds">+0</span>
+      <span id="potential-payout">$0.00</span>
+    </div>
+    <div class="parlay-actions">
+      <input type="number" id="stake-input" placeholder="Stake $" min="1" value="100">
+      <button id="clear-parlay" class="btn-clear">Clear</button>
+    </div>
+  </div>
+
+  <!-- Selected Legs -->
+  <div id="selected-legs" class="selected-legs"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>   

@@ -103,6 +103,33 @@ app.get('/api/props', async (req, res) => {
   }
 });   
 
+// ─── API Route: Get live scores from ESPN (free, no key) ───
+app.get('/api/scores', async (req, res) => {
+  const league = req.query.league || 'nfl';
+
+  const espnMap = {
+    'nfl': 'football/nfl',
+    'nba': 'basketball/nba',
+    'mlb': 'baseball/mlb',
+    'ncaaf': 'football/college-football',
+    'ncaam': 'basketball/mens-college-basketball',
+    'ncaaw': 'basketball/womens-college-basketball'
+  };
+
+  const path = espnMap[league];
+  if (!path) return res.status(400).json({ error: 'Unknown league' });
+
+  try {
+    const url = `https://site.api.espn.com/apis/site/v2/sports/${path}/scoreboard`;
+    const response = await fetch(url);
+    const data = await response.json();
+    res.json(data);
+  } catch (err) {
+    console.error('ESPN Error:', err);
+    res.status(500).json({ error: 'Failed to fetch scores' });
+  }
+});   
+
 // ─── Start the server ───
 app.listen(PORT, () => {
   console.log(`Parlay Wizard running on port ${PORT}`);

@@ -510,5 +510,78 @@ function renderProps(container, data, eventId, league) {
   });
 }   
 
+// ─── FETCH LIVE SCORES AND ANNOTATE GAME CARDS ───
+async function updateScores() {
+  try {
+    const res = await fetch(`/api/scores?league=${currentLeague}`);
+    if (!res.ok) return;
+    const data = await res.json();
+
+    const events = data.events || [];
+    const scoreMap = {}; // eventId → { status, score, clock }
+
+    events.forEach(evt => {
+      const status = evt.status?.type?.shortDetail || '';
+      const awayScore = evt.competitions?.[0]?.competitors?.find(c => c.homeAway === 'away')?.score;
+      const homeScore = evt.competitions?.[0]?.competitors?.find(c => c.homeAway === 'home')?.score;
+      scoreMap[evt.id] = {
+        status: status,
+        score: `${awayScore} - ${homeScore}`,
+        isLive: evt.status?.type?.state === 'in',
+        isFinal: evt.status?.type?.state === 'post'
+      };
+    });
+
+    // Annotate game cards
+    document.querySelectorAll('.game-card').forEach(card => {
+      const eventId = card.querySelector('.odds-row')?.dataset.eventId;
+      if (!eventId) return;
+
+      // ESPN event IDs and PropLine event IDs are different.
+      // Match by team names instead:
+      const teamsLabel = card.querySelector('.game-teams-label')?.textContent || '';
+      const match = events.find(evt => {
+        const away = evt.competitions?.[0]?.competitors?.find(c => c.homeAway === 'away')?.team?.displayName || '';
+        const home = evt.competitions?.[0]?.competitors?.find(c => c.homeAway === 'home')?.team?.displayName || '';
+        return teamsLabel.includes(away) && teamsLabel.includes(home);
+      });
+
+      if (!match) return;
+
+      const s = match.status?.type;
+      const awayScore = match.competitions?.[0]?.competitors?.find(c => c.homeAway === 'away')?.score || '0';
+      const homeScore = match.competitions?.[0]?.competitors?.find(c => c.homeAway === 'home')?.score || '0';
+
+      // Remove old score badge if exists
+      const oldBadge = card.querySelector('.score-badge');
+      if (oldBadge) oldBadge.remove();
+
+      if (s.state === 'in') {
+        const badge = document.createElement('div');
+        badge.className = 'score-badge live';
+        badge.textContent = `● LIVE  ${s.shortDetail}  ${awayScore} - ${homeScore}`;
+        card.querySelector('.game-header').prepend(badge);
+      } else if (s.state === 'post') {
+        const badge = document.createElement('div');
+        badge.className = 'score-badge final';
+        badge.textContent = `FINAL  ${awayScore} - ${homeScore}`;
+        card.querySelector('.game-header').prepend(badge);
+
+        // Disable odds buttons for finished games
+        card.querySelectorAll('.odds-btn').forEach(btn => {
+          btn.disabled = true;
+          btn.style.opacity = '0.4';
+          btn.style.cursor = 'not-allowed';
+        });
+      }
+    });
+  } catch (err) {
+    console.error('Score update error:', err);
+  }
+}   
+
 // ─── INITIAL LOAD ───
-loadEvents();   
+loadEvents();       // After rendering games, fetch live scores to annotate them
+    updateScores();   
+	// Auto-refresh scores every 30 seconds
+setInterval(updateScores, 30000);   

@@ -52,6 +52,57 @@ app.get('/api/events', async (req, res) => {
   }
 });   
 
+// ─── API Route: Get player props for a specific event ───
+// Frontend calls: /api/props?event_id=12345&league=nba
+app.get('/api/props', async (req, res) => {
+  const eventId = req.query.event_id;
+  const league = req.query.league || 'nfl';
+
+  if (!eventId) {
+    return res.status(400).json({ error: 'event_id required' });
+  }
+
+  const leagueMap = {
+    'nfl': 'americanfootball_nfl',
+    'nba': 'basketball_nba',
+    'mlb': 'baseball_mlb',
+    'ncaaf': 'americanfootball_ncaaf',
+    'ncaam': 'basketball_ncaam',
+    'ncaaw': 'basketball_ncaaw'
+  };
+
+  const sport = leagueMap[league];
+
+  // Market keys differ by sport
+  const marketKeys = {
+    'nfl': 'player_pass_yds,player_rush_yds,player_receptions,player_anytime_td,player_sacks',
+    'nba': 'player_points,player_rebounds,player_assists',
+    'mlb': 'pitcher_strikeouts,batter_hits,batter_home_runs,batter_rbi',
+    'ncaaf': 'player_pass_yds,player_rush_yds,player_receptions,player_anytime_td',
+    'ncaam': 'player_points,player_rebounds,player_assists',
+    'ncaaw': 'player_points,player_rebounds,player_assists'
+  };
+
+  const markets = marketKeys[league] || '';
+
+  try {
+    const url = `https://api.prop-line.com/v1/sports/${sport}/events/${eventId}/odds?markets=${markets}`;
+    const response = await fetch(url, {
+      headers: { 'X-API-Key': PROPLINE_API_KEY }
+    });
+
+    if (!response.ok) {
+      return res.status(502).json({ error: `PropLine error: ${response.status}` });
+    }
+
+    const data = await response.json();
+    res.json(data);
+  } catch (err) {
+    console.error('Props Error:', err);
+    res.status(500).json({ error: 'Failed to fetch props' });
+  }
+});   
+
 // ─── Start the server ───
 app.listen(PORT, () => {
   console.log(`Parlay Wizard running on port ${PORT}`);

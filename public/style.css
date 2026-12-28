@@ -226,3 +226,63 @@ body {
   font-weight: bold;
   font-size: 16px;
 }   
+
+/* Props Toggle Button */
+.props-toggle {
+  background: none;
+  border: 1px solid #0f3460;
+  border-radius: 4px;
+  color: #888;
+  font-size: 11px;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+.props-toggle:hover {
+  color: #e94560;
+  border-color: #e94560;
+}
+
+/* Props Section */
+.props-section {
+  display: none;
+  padding: 12px 16px;
+  border-top: 1px solid #0f3460;
+  background: #121828;
+}
+
+.props-section.open {
+  display: block;
+}
+
+.props-market {
+  margin-bottom: 12px;
+}
+
+.props-market-label {
+  font-size: 11px;
+  color: #888;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+
+.prop-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.prop-player {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.prop-btn {
+  width: auto;
+  min-width: 90px;
+  padding: 6px 10px;
+  font-size: 12px;
+}   

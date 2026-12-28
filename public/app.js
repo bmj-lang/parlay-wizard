@@ -77,7 +77,8 @@ function renderGames(games) {
       <div class="game-header">
         <span class="game-time">${time}</span>
         <span class="game-teams-label">${away} at ${home}</span>
-      </div>
+        <button class="props-toggle" data-event-id="${game.id}">Player Props ▾</button>
+      </div>   
       <div class="odds-row" data-event-id="${game.id}">
         <div class="odds-group">
           <div class="odds-group-label">Moneyline</div>
@@ -140,6 +141,14 @@ function renderGames(games) {
     card.querySelectorAll('.odds-btn').forEach(btn => {
       btn.addEventListener('click', () => selectLeg(btn, game));
     });
+
+    // Attach props toggle
+    const propsToggle = card.querySelector('.props-toggle');
+    if (propsToggle) {
+      propsToggle.addEventListener('click', () => {
+        toggleProps(game.id, currentLeague, card);
+      });
+    }   
 
     gamesContainer.appendChild(card);
   });
@@ -342,6 +351,164 @@ clearBtn.addEventListener('click', () => {
 
 // ─── STAKE INPUT CHANGE ───
 stakeInput.addEventListener('input', updateParlayBar);
+
+// ─── TOGGLE PLAYER PROPS FOR A GAME ───
+async function toggleProps(eventId, league, containerEl) {
+  const propsDiv = containerEl.querySelector('.props-section');
+
+  // If already open, close it
+  if (propsDiv && propsDiv.classList.contains('open')) {
+    propsDiv.classList.remove('open');
+    return;
+  }
+
+  // If not yet loaded, fetch it
+  if (!propsDiv) {
+    const newDiv = document.createElement('div');
+    newDiv.className = 'props-section loading-props';
+    newDiv.innerHTML = '<p class="loading">Loading player props...</p>';
+    containerEl.appendChild(newDiv);
+
+    try {
+      const res = await fetch(`/api/props?event_id=${eventId}&league=${league}`);
+      if (!res.ok) {
+        newDiv.innerHTML = '<p class="loading">No props available.</p>';
+        return;
+      }
+      const data = await res.json();
+      renderProps(newDiv, data, eventId, league);
+    } catch (err) {
+      newDiv.innerHTML = '<p class="loading">Error loading props.</p>';
+    }
+  } else {
+    propsDiv.classList.add('open');
+  }
+}
+
+// ─── RENDER PLAYER PROPS ───
+function renderProps(container, data, eventId, league) {
+  const bookmakers = data.bookmakers || [];
+  if (bookmakers.length === 0) {
+    container.innerHTML = '<p class="loading">No props available for this game.</p>';
+    return;
+  }
+
+  // Collect all unique prop markets across all books
+  // Structure: { marketKey: { label, players: [{ name, overLine, overPrice, underLine, underPrice, book }] } }
+  const propsByMarket = {};
+
+  bookmakers.forEach(book => {
+    const markets = book.markets || [];
+    markets.forEach(market => {
+      const outcomes = market.outcomes || [];
+      if (!propsByMarket[market.key]) {
+        propsByMarket[market.key] = { players: {} };
+      }
+
+      outcomes.forEach(o => {
+        const playerName = o.description || 'Unknown';
+        if (!propsByMarket[market.key].players[playerName]) {
+          propsByMarket[market.key].players[playerName] = {
+            overLine: null, overPrice: null, underLine: null, underPrice: null, book: ''
+          };
+        }
+
+        const decimal = americanToDecimal(o.price);
+        if (o.name === 'Over') {
+          const p = propsByMarket[market.key].players[playerName];
+          if (p.overPrice === null || decimal > p.overPrice) {
+            p.overLine = o.point;
+            p.overPrice = decimal;
+            p.book = book.title || book.key;
+          }
+        }
+        if (o.name === 'Under') {
+          const p = propsByMarket[market.key].players[playerName];
+          if (p.underPrice === null || decimal > p.underPrice) {
+            p.underLine = o.point;
+            p.underPrice = decimal;
+            p.book = book.title || book.key;
+          }
+        }
+      });
+    });
+  });
+
+  // Build HTML
+  let html = '';
+  const marketLabels = {
+    'player_points': 'Points', 'player_rebounds': 'Rebounds', 'player_assists': 'Assists',
+    'player_pass_yds': 'Passing Yds', 'player_rush_yds': 'Rushing Yds',
+    'player_receptions': 'Receptions', 'player_anytime_td': 'Anytime TD',
+    'player_sacks': 'Sacks', 'pitcher_strikeouts': 'Pitcher Ks',
+    'batter_hits': 'Batter Hits', 'batter_home_runs': 'Batter HRs', 'batter_rbi': 'Batter RBI'
+  };
+
+  Object.keys(propsByMarket).forEach(marketKey => {
+    const label = marketLabels[marketKey] || marketKey;
+    const players = Object.entries(propsByMarket[marketKey].players);
+
+    // Sort players by over price (best first), show top 5
+    players.sort((a, b) => (b[1].overPrice || 0) - (a[1].overPrice || 0));
+    const topPlayers = players.slice(0, 5);
+
+    html += `<div class="props-market">`;
+    html += `<div class="props-market-label">${label}</div>`;
+
+    topPlayers.forEach(([playerName, p]) => {
+      const overAmerican = p.overPrice ? decimalToAmerican(p.overPrice) : 'N/A';
+      const underAmerican = p.underPrice ? decimalToAmerican(p.underPrice) : 'N/A';
+      const line = p.overLine !== null ? p.overLine : '';
+
+      html += `
+        <div class="prop-row">
+          <span class="prop-player">${playerName}</span>
+          <button class="odds-btn prop-btn" data-event-id="${eventId}" data-market="${marketKey}"
+            data-selection="over" data-odds="${p.overPrice || ''}" data-label="${playerName} Over ${line}">
+            O ${line} <strong>${overAmerican}</strong>
+          </button>
+          <button class="odds-btn prop-btn" data-event-id="${eventId}" data-market="${marketKey}"
+            data-selection="under" data-odds="${p.underPrice || ''}" data-label="${playerName} Under ${line}">
+            U ${line} <strong>${underAmerican}</strong>
+          </button>
+        </div>
+      `;
+    });
+
+    html += `</div>`;
+  });
+
+  container.innerHTML = html;
+  container.classList.add('open');
+  container.classList.remove('loading-props');
+
+  // Attach click handlers to prop buttons
+  container.querySelectorAll('.prop-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const eventId = btn.dataset.eventId;
+      const market = btn.dataset.market;
+      const selection = btn.dataset.selection;
+      const odds = parseFloat(btn.dataset.odds) || 1.91;
+      const label = btn.dataset.label;
+
+      // One leg per game (same as main odds)
+      selectedLegs = selectedLegs.filter(l => l.eventId !== eventId);
+
+      const alreadySelected = selectedLegs.find(l => l.eventId === eventId && l.market === market && l.selection === selection);
+      if (alreadySelected) {
+        selectedLegs = selectedLegs.filter(l => !(l.eventId === eventId && l.market === market && l.selection === selection));
+        container.querySelectorAll('.prop-btn').forEach(b => b.classList.remove('selected'));
+      } else {
+        selectedLegs.push({ eventId, market, selection, odds, label });
+        container.querySelectorAll('.prop-btn').forEach(b => b.classList.remove('selected'));
+        btn.classList.add('selected');
+      }
+
+      updateParlayBar();
+      renderSelectedLegs();
+    });
+  });
+}   
 
 // ─── INITIAL LOAD ───
 loadEvents();   

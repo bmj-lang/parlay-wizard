@@ -182,6 +182,30 @@ function renderGames(games) {
       });
     }
 
+    // ─── LINE MOVEMENT: check stored lines and show badge ───
+    const stored = getStoredLines();
+    const prev = stored[game.id];
+    if (prev && Date.now() - prev.timestamp > 5 * 60 * 1000) {
+      const header = card.querySelector('.game-header');
+      const movements = [];
+      if (odds.awayMLAmerican !== prev.awayML) movements.push('ML');
+      if (odds.homeMLAmerican !== prev.homeML) movements.push('ML');
+      if (odds.awaySpreadAmerican !== prev.awaySpread) movements.push('Spread');
+      if (odds.homeSpreadAmerican !== prev.homeSpread) movements.push('Spread');
+      if (odds.overTotalAmerican !== prev.overTotal) movements.push('Total');
+      if (odds.underTotalAmerican !== prev.underTotal) movements.push('Total');
+      const uniqueMovements = [...new Set(movements)];
+      if (uniqueMovements.length > 0) {
+        const badge = document.createElement('span');
+        badge.className = 'line-move-badge';
+        badge.textContent = `↔ ${uniqueMovements.join(', ')} moved`;
+        header.insertBefore(badge, header.querySelector('.props-toggle'));
+      }
+    }
+
+    // Store current lines for next comparison
+    storeLines([game], odds);
+
     gamesContainer.appendChild(card);
   });
 }
@@ -846,6 +870,34 @@ document.getElementById('toggle-saved').addEventListener('click', () => {
 document.getElementById('close-saved').addEventListener('click', () => {
   document.getElementById('saved-panel').classList.remove('open');
 });
+
+// ─── LINE MOVEMENT TRACKING (localStorage) ───
+const LINE_KEY = 'parlay_wizard_lines';
+
+function getStoredLines() {
+  try {
+    return JSON.parse(localStorage.getItem(LINE_KEY)) || {};
+  } catch {
+    return {};
+  }
+}
+
+function storeLines(games, precomputedOdds) {
+  const stored = getStoredLines();
+  games.forEach(game => {
+    const odds = precomputedOdds || extractBestOdds(game);
+    stored[game.id] = {
+      awayML: odds.awayMLAmerican,
+      homeML: odds.homeMLAmerican,
+      awaySpread: odds.awaySpreadAmerican,
+      homeSpread: odds.homeSpreadAmerican,
+      overTotal: odds.overTotalAmerican,
+      underTotal: odds.underTotalAmerican,
+      timestamp: Date.now()
+    };
+  });
+  localStorage.setItem(LINE_KEY, JSON.stringify(stored));
+}
 
 // ─── INITIAL LOAD ───
 saveParlaysToStorage(getSavedParlays());

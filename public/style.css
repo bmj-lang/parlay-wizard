@@ -245,7 +245,6 @@ body {
   font-size: 16px;
 }
 
-/* Props Toggle Button */
 .props-toggle {
   background: none;
   border: 1px solid #0f3460;
@@ -261,7 +260,6 @@ body {
   border-color: #e94560;
 }
 
-/* Props Section */
 .props-section {
   display: none;
   padding: 12px 16px;
@@ -305,7 +303,6 @@ body {
   font-size: 12px;
 }
 
-/* Score Badge */
 .score-badge {
   font-size: 11px;
   font-weight: 700;
@@ -330,7 +327,6 @@ body {
   50% { opacity: 0.6; }
 }
 
-/* Team Logo */
 .team-logo {
   width: 24px;
   height: 24px;
@@ -339,7 +335,6 @@ body {
   margin: 0 4px;
 }
 
-/* NCAAW Coming Soon */
 .coming-soon {
   text-align: center;
   padding: 60px 20px;
@@ -358,7 +353,6 @@ body {
   color: #666;
 }
 
-/* Arbitrage Badge */
 .arb-badge {
   margin: 0 16px 16px;
   padding: 10px 14px;
@@ -381,7 +375,6 @@ body {
   font-size: 11px;
 }
 
-/* EV Badge */
 .ev-badge {
   display: inline-block;
   font-size: 10px;
@@ -401,10 +394,6 @@ body {
   color: #e74c3c;
 }
 
-/* Save Button (in parlay bar) */
-/* .btn-save already defined above */
-
-/* Toggle button (floating) */
 .btn-toggle-saved {
   position: fixed;
   bottom: 80px;
@@ -425,7 +414,6 @@ body {
   background: #1a5276;
 }
 
-/* Saved Panel */
 .saved-panel {
   display: none;
   position: fixed;
@@ -545,4 +533,15 @@ body {
 
 .btn-delete:hover {
   background: #c0392b;
+}
+
+/* Line Movement Badge */
+.line-move-badge {
+  font-size: 10px;
+  color: #f39c12;
+  background: #2a2010;
+  padding: 2px 6px;
+  border-radius: 3px;
+  margin-left: 8px;
+  white-space: nowrap;
 }   

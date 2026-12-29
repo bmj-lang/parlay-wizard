@@ -64,7 +64,7 @@ async function loadEvents() {
   }
 }
 
-// ─── RENDER GAME CARDS WITH REAL ODDS ───
+// ─── RENDER GAME CARDS WITH REAL ODDS + EV BADGES ───
 function renderGames(games) {
   gamesContainer.innerHTML = '';
 
@@ -98,6 +98,7 @@ function renderGames(games) {
             data-book="${odds.awayMLBook}"
             data-label="${away} ML">
             ${away}<br><strong>${odds.awayMLAmerican}</strong>
+            <span class="ev-badge ${odds.awayMLEV >= 0 ? 'ev-pos' : 'ev-neg'}">${odds.awayMLEV >= 0 ? '+' : ''}${odds.awayMLEV.toFixed(1)}%</span>
           </button>
         </div>
         <div class="odds-group">
@@ -107,6 +108,7 @@ function renderGames(games) {
             data-book="${odds.homeMLBook}"
             data-label="${home} ML">
             ${home}<br><strong>${odds.homeMLAmerican}</strong>
+            <span class="ev-badge ${odds.homeMLEV >= 0 ? 'ev-pos' : 'ev-neg'}">${odds.homeMLEV >= 0 ? '+' : ''}${odds.homeMLEV.toFixed(1)}%</span>
           </button>
         </div>
         <div class="odds-group">
@@ -116,6 +118,7 @@ function renderGames(games) {
             data-book="${odds.awaySpreadBook}"
             data-label="${away} Spread">
             ${away} ${odds.awaySpreadLine}<br><strong>${odds.awaySpreadAmerican}</strong>
+            <span class="ev-badge ${odds.awaySpreadEV >= 0 ? 'ev-pos' : 'ev-neg'}">${odds.awaySpreadEV >= 0 ? '+' : ''}${odds.awaySpreadEV.toFixed(1)}%</span>
           </button>
         </div>
         <div class="odds-group">
@@ -125,6 +128,7 @@ function renderGames(games) {
             data-book="${odds.homeSpreadBook}"
             data-label="${home} Spread">
             ${home} ${odds.homeSpreadLine}<br><strong>${odds.homeSpreadAmerican}</strong>
+            <span class="ev-badge ${odds.homeSpreadEV >= 0 ? 'ev-pos' : 'ev-neg'}">${odds.homeSpreadEV >= 0 ? '+' : ''}${odds.homeSpreadEV.toFixed(1)}%</span>
           </button>
         </div>
         <div class="odds-group">
@@ -134,6 +138,7 @@ function renderGames(games) {
             data-book="${odds.overTotalBook}"
             data-label="Over ${odds.totalLine}">
             Over ${odds.totalLine}<br><strong>${odds.overTotalAmerican}</strong>
+            <span class="ev-badge ${odds.overTotalEV >= 0 ? 'ev-pos' : 'ev-neg'}">${odds.overTotalEV >= 0 ? '+' : ''}${odds.overTotalEV.toFixed(1)}%</span>
           </button>
         </div>
         <div class="odds-group">
@@ -143,6 +148,7 @@ function renderGames(games) {
             data-book="${odds.underTotalBook}"
             data-label="Under ${odds.totalLine}">
             Under ${odds.totalLine}<br><strong>${odds.underTotalAmerican}</strong>
+            <span class="ev-badge ${odds.underTotalEV >= 0 ? 'ev-pos' : 'ev-neg'}">${odds.underTotalEV >= 0 ? '+' : ''}${odds.underTotalEV.toFixed(1)}%</span>
           </button>
         </div>
       </div>
@@ -180,7 +186,7 @@ function renderGames(games) {
   });
 }
 
-// ─── EXTRACT BEST ODDS FROM PROPLINE BULK RESPONSE ───
+// ─── EXTRACT BEST ODDS + EV FROM PROPLINE BULK RESPONSE ───
 function extractBestOdds(game) {
   const result = {
     awayML: 0, awayMLAmerican: 'N/A', awayMLBook: '',
@@ -189,7 +195,15 @@ function extractBestOdds(game) {
     homeSpread: 0, homeSpreadAmerican: 'N/A', homeSpreadBook: '', homeSpreadLine: '',
     overTotal: 0, overTotalAmerican: 'N/A', overTotalBook: '',
     underTotal: 0, underTotalAmerican: 'N/A', underTotalBook: '',
-    totalLine: ''
+    totalLine: '',
+    // EV fields
+    awayMLEV: 0, homeMLEV: 0,
+    awaySpreadEV: 0, homeSpreadEV: 0,
+    overTotalEV: 0, underTotalEV: 0,
+    // All book odds for fair line calculation
+    allML: { away: [], home: [] },
+    allSpread: { away: [], home: [] },
+    allTotal: { over: [], under: [] }
   };
 
   const bookmakers = game.bookmakers || [];
@@ -205,6 +219,10 @@ function extractBestOdds(game) {
       if (market.key === 'h2h') {
         outcomes.forEach(o => {
           const decimal = americanToDecimal(o.price);
+          // Collect ALL for EV
+          if (o.description === away) result.allML.away.push(decimal);
+          if (o.description === home) result.allML.home.push(decimal);
+          // Track best
           if (o.description === away && decimal > result.awayML) {
             result.awayML = decimal;
             result.awayMLAmerican = formatAmerican(o.price);
@@ -221,6 +239,10 @@ function extractBestOdds(game) {
       if (market.key === 'spreads') {
         outcomes.forEach(o => {
           const decimal = americanToDecimal(o.price);
+          // Collect ALL for EV
+          if (o.description === away) result.allSpread.away.push(decimal);
+          if (o.description === home) result.allSpread.home.push(decimal);
+          // Track best
           if (o.description === away && decimal > result.awaySpread) {
             result.awaySpread = decimal;
             result.awaySpreadAmerican = formatAmerican(o.price);
@@ -239,6 +261,10 @@ function extractBestOdds(game) {
       if (market.key === 'totals') {
         outcomes.forEach(o => {
           const decimal = americanToDecimal(o.price);
+          // Collect ALL for EV
+          if (o.name === 'Over') result.allTotal.over.push(decimal);
+          if (o.name === 'Under') result.allTotal.under.push(decimal);
+          // Track best
           if (o.name === 'Over') {
             result.totalLine = o.point !== undefined ? o.point : '';
             if (decimal > result.overTotal) {
@@ -259,6 +285,21 @@ function extractBestOdds(game) {
       }
     });
   });
+
+  // ─── CALCULATE EV FOR EACH OUTCOME ───
+  function calcEV(bestDecimal, allDecimals) {
+    if (!bestDecimal || allDecimals.length < 2) return 0;
+    const totalImplied = allDecimals.reduce((sum, d) => sum + (1 / d), 0);
+    const fairProb = 1 / totalImplied;
+    return (bestDecimal * fairProb - 1) * 100;
+  }
+
+  result.awayMLEV = calcEV(result.awayML, result.allML.away);
+  result.homeMLEV = calcEV(result.homeML, result.allML.home);
+  result.awaySpreadEV = calcEV(result.awaySpread, result.allSpread.away);
+  result.homeSpreadEV = calcEV(result.homeSpread, result.allSpread.home);
+  result.overTotalEV = calcEV(result.overTotal, result.allTotal.over);
+  result.underTotalEV = calcEV(result.underTotal, result.allTotal.under);
 
   return result;
 }
@@ -313,14 +354,11 @@ function selectLeg(btn, game) {
   const label = btn.dataset.label;
   const odds = parseFloat(btn.dataset.odds) || 1.91;
 
-  // Check if this exact leg is already selected
   const alreadySelected = selectedLegs.find(l => l.eventId === eventId && l.market === market && l.selection === selection);
 
   if (alreadySelected) {
-    // Deselect
     selectedLegs = selectedLegs.filter(l => !(l.eventId === eventId && l.market === market && l.selection === selection));
   } else {
-    // Enforce max 3 legs per game
     const sameGameLegs = selectedLegs.filter(l => l.eventId === eventId);
     if (sameGameLegs.length >= 3) {
       const oldestIdx = selectedLegs.findIndex(l => l.eventId === eventId);
@@ -329,7 +367,6 @@ function selectLeg(btn, game) {
     selectedLegs.push({ eventId, market, selection, odds, label });
   }
 
-  // Update visual highlights for this game
   document.querySelectorAll(`.odds-row[data-event-id="${eventId}"] .odds-btn`).forEach(b => {
     const isSelected = selectedLegs.some(l =>
       l.eventId === eventId &&
@@ -353,7 +390,6 @@ function updateParlayBar() {
     return;
   }
 
-  // Group legs by event to detect SGP legs
   const legsByEvent = {};
   selectedLegs.forEach(leg => {
     if (!legsByEvent[leg.eventId]) legsByEvent[leg.eventId] = [];
@@ -368,7 +404,6 @@ function updateParlayBar() {
     decimalProduct *= leg.odds;
   });
 
-  // Apply SGP correlation haircut if multiple legs from same game
   if (isSGP) {
     let sgpMultiplier = 1;
     eventsWithLegs.forEach(eid => {
@@ -588,7 +623,6 @@ function renderProps(container, data, eventId, league) {
         b.classList.toggle('selected', isSelected);
       });
 
-      // Also update main odds row highlights
       document.querySelectorAll(`.odds-row[data-event-id="${evtId}"] .odds-btn`).forEach(b => {
         const isSelected = selectedLegs.some(l =>
           l.eventId === evtId &&

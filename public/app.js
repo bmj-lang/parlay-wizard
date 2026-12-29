@@ -1,6 +1,6 @@
 // ─── STATE ───
 let currentLeague = 'nfl';
-let selectedLegs = []; // Array of { eventId, market, selection, odds, label }
+let selectedLegs = [];
 
 // ─── DOM REFERENCES ───
 const gamesContainer = document.getElementById('games-container');
@@ -52,19 +52,17 @@ async function loadEvents() {
         gamesContainer.innerHTML = '<p class="loading">No upcoming games found for this league right now. Try again during the season.</p>';
       }
       return;
-    }   
+    }
 
-    // Sort by date (soonest first)
     data.sort((a, b) => new Date(a.commence_time) - new Date(b.commence_time));
-
-    // Show only the next 10 games
     const games = data.slice(0, 10);
     renderGames(games);
+    updateScores();
   } catch (err) {
     console.error(err);
     gamesContainer.innerHTML = '<p class="loading">Error loading games. Check browser console (F12).</p>';
   }
-}   
+}
 
 // ─── RENDER GAME CARDS WITH REAL ODDS ───
 function renderGames(games) {
@@ -78,7 +76,6 @@ function renderGames(games) {
       hour: 'numeric', minute: '2-digit'
     });
 
-    // ─── EXTRACT BEST ODDS ACROSS ALL BOOKS ───
     const odds = extractBestOdds(game);
 
     const card = document.createElement('div');
@@ -87,12 +84,12 @@ function renderGames(games) {
       <div class="game-header">
         <span class="game-time">${time}</span>
         <span class="game-teams-label">
-          <img class="team-logo" src="https://a.espncdn.com/i/teamlogos/${currentLeague}/500/${awayAbbrev(game.away_team)}.png" alt="">
+          <img class="team-logo" src="https://a.espncdn.com/i/teamlogos/${currentLeague}/500/${awayAbbrev(away)}.png" alt="">
           ${away} at ${home}
-          <img class="team-logo" src="https://a.espncdn.com/i/teamlogos/${currentLeague}/500/${homeAbbrev(game.home_team)}.png" alt="">
-        </span>   
+          <img class="team-logo" src="https://a.espncdn.com/i/teamlogos/${currentLeague}/500/${homeAbbrev(home)}.png" alt="">
+        </span>
         <button class="props-toggle" data-event-id="${game.id}">Player Props ▾</button>
-      </div>   
+      </div>
       <div class="odds-row" data-event-id="${game.id}">
         <div class="odds-group">
           <div class="odds-group-label">Moneyline</div>
@@ -149,30 +146,41 @@ function renderGames(games) {
           </button>
         </div>
       </div>
+      ${(() => {
+        const totalArb = detectArbitrage(odds.overTotal, odds.underTotal, odds.overTotalBook, odds.underTotalBook);
+        const mlArb = detectArbitrage(odds.homeML, odds.awayML, odds.homeMLBook, odds.awayMLBook);
+        const bestArb = totalArb && mlArb
+          ? (parseFloat(totalArb.profitPct) > parseFloat(mlArb.profitPct) ? totalArb : mlArb)
+          : (totalArb || mlArb);
+        if (!bestArb) return '';
+        return `
+          <div class="arb-badge">
+            <span class="arb-label">⚡ ARB +${bestArb.profitPct}%</span>
+            <span class="arb-detail">
+              Bet $${bestArb.stakeA} on ${bestArb.bookA} + $${bestArb.stakeB} on ${bestArb.bookB}
+              → Guaranteed payout: $${bestArb.guaranteedPayout}
+            </span>
+          </div>
+        `;
+      })()}
     `;
 
-    // Attach click handlers
     card.querySelectorAll('.odds-btn').forEach(btn => {
       btn.addEventListener('click', () => selectLeg(btn, game));
     });
 
-    // Attach props toggle
     const propsToggle = card.querySelector('.props-toggle');
     if (propsToggle) {
       propsToggle.addEventListener('click', () => {
         toggleProps(game.id, currentLeague, card);
       });
-    }   
+    }
 
     gamesContainer.appendChild(card);
   });
-}   
+}
 
 // ─── EXTRACT BEST ODDS FROM PROPLINE BULK RESPONSE ───
-// The response structure is:
-// game.bookmakers[] → each has .key (book name) and .markets[]
-// Each market has .key (e.g. "h2h", "spreads", "totals") and .outcomes[]
-// Each outcome has: .name, .description (team/player), .price (american), .point (line)
 function extractBestOdds(game) {
   const result = {
     awayML: 0, awayMLAmerican: 'N/A', awayMLBook: '',
@@ -195,7 +203,6 @@ function extractBestOdds(game) {
       const outcomes = market.outcomes || [];
 
       if (market.key === 'h2h') {
-        // Moneyline: find best (highest decimal) price for each team
         outcomes.forEach(o => {
           const decimal = americanToDecimal(o.price);
           if (o.description === away && decimal > result.awayML) {
@@ -263,64 +270,40 @@ function americanToDecimal(american) {
   } else if (american <= -100) {
     return 1 + (100 / Math.abs(american));
   }
-  return 2.0; // default even
+  return 2.0;
 }
 
 function formatAmerican(american) {
   if (american > 0) return `+${american}`;
   return `${american}`;
-}   
-
-// ─── TEAM ABBREVIATION HELPERS ───
-// ESPN uses specific abbreviations. This is a lookup for common teams.
-// For a full solution, you'd fetch the teams list once and cache it.
-const teamAbbrevs = {
-  // NFL
-  'Buffalo Bills': 'buf', 'Kansas City Chiefs': 'kc', 'San Francisco 49ers': 'sf',
-  'Dallas Cowboys': 'dal', 'New England Patriots': 'ne', 'Baltimore Ravens': 'bal',
-  'Los Angeles Rams': 'lar', 'Philadelphia Eagles': 'phi', 'Green Bay Packers': 'gb',
-  'Detroit Lions': 'det', 'Cincinnati Bengals': 'cin', 'Tampa Bay Buccaneers': 'tb',
-  'Minnesota Vikings': 'min', 'Las Vegas Raiders': 'lv', 'New York Jets': 'nyj',
-  'Arizona Cardinals': 'ari', 'Los Angeles Chargers': 'lac', 'New Orleans Saints': 'no',
-  'Jacksonville Jaguars': 'jax', 'Pittsburgh Steelers': 'pit', 'Miami Dolphins': 'mia',
-  'Carolina Panthers': 'car', 'Atlanta Falcons': 'atl', 'Houston Texans': 'hou',
-  'Indianapolis Colts': 'ind', 'Chicago Bears': 'chi', 'New York Giants': 'nyg',
-  'Seattle Seahawks': 'sea', 'Denver Broncos': 'den', 'Washington Commanders': 'wsh',
-  'Tennessee Titans': 'ten', 'Las Vegas': 'lv',
-  // NBA
-  'Los Angeles Lakers': 'lal', 'Boston Celtics': 'bos', 'Golden State Warriors': 'gs',
-  'Denver Nuggets': 'den', 'Milwaukee Bucks': 'mil', 'Philadelphia 76ers': 'phi',
-  'Dallas Mavericks': 'dal', 'Oklahoma City Thunder': 'okc', 'Miami Heat': 'mia',
-  'Phoenix Suns': 'phx', 'New York Knicks': 'nyk', 'Cleveland Cavaliers': 'cle',
-  'Sacramento Kings': 'sac', 'Minnesota Timberwolves': 'min', 'Orlando Magic': 'orl',
-  'Utah Jazz': 'uta', 'Indiana Pacers': 'ind', 'San Antonio Spurs': 'sas',
-  'Memphis Grizzlies': 'mem', 'Atlanta Hawks': 'atl', 'Brooklyn Nets': 'bkn',
-  'New Orleans Pelicans': 'nop', 'Charlotte Hornets': 'cha', 'Portland Trail Blazers': 'por',
-  'Toronto Raptors': 'tor', 'Houston Rockets': 'hou', 'Los Angeles Clippers': 'lac',
-  'Chicago Bulls': 'chi', 'Washington Wizards': 'wsh', 'Detroit Pistons': 'det',
-  'Phoenix': 'phx',
-  // MLB
-  'New York Yankees': 'nyy', 'Los Angeles Dodgers': 'lad', 'Boston Red Sox': 'bos',
-  'Houston Astros': 'hou', 'Philadelphia Phillies': 'phi', 'Atlanta Braves': 'atl',
-  'San Francisco Giants': 'sf', 'Chicago Cubs': 'chc', 'Milwaukee Brewers': 'mil',
-  'Cleveland Guardians': 'cle', 'Toronto Blue Jays': 'tor', 'Tampa Bay Rays': 'tb',
-  'Detroit Tigers': 'det', 'New York Mets': 'nym', 'St. Louis Cardinals': 'stl',
-  'Arizona Diamondbacks': 'ari', 'Colorado Rockies': 'col', 'San Diego Padres': 'sd',
-  'Seattle Mariners': 'sea', 'Chicago White Sox': 'cws', 'Baltimore Orioles': 'bal',
-  'Washington Nationals': 'wsh', 'Pittsburgh Pirates': 'pit', 'Cincinnati Reds': 'cin',
-  'Kansas City Royals': 'kc', 'Texas Rangers': 'tex', 'Minnesota Twins': 'min',
-  'Los Angeles Angels': 'lan', 'Oakland Athletics': 'oak', 'Miami Marlins': 'mia',
-  'Pittsburgh': 'pit',
-  // College (use school name first 3 letters lowercase as fallback)
-};
-
-function awayAbbrev(teamName) {
-  return teamAbbrevs[teamName] || teamName.replace(/[^a-zA-Z]/g, '').substring(0, 3).toLowerCase();
 }
 
-function homeAbbrev(teamName) {
-  return teamAbbrevs[teamName] || teamName.replace(/[^a-zA-Z]/g, '').substring(0, 3).toLowerCase();
-}   
+// ─── ARBITRAGE DETECTION ───
+function detectArbitrage(overDecimal, underDecimal, overBook, underBook) {
+  if (!overDecimal || !underDecimal) return null;
+
+  const impliedA = 1 / overDecimal;
+  const impliedB = 1 / underDecimal;
+  const totalImplied = impliedA + impliedB;
+
+  if (totalImplied >= 1) return null;
+
+  const profitPct = (1 - totalImplied) * 100;
+  const totalStake = 100;
+  const stakeA = (totalStake * impliedB) / totalImplied;
+  const stakeB = (totalStake * impliedA) / totalImplied;
+
+  return {
+    profitPct: profitPct.toFixed(2),
+    bestA: overDecimal,
+    bestB: underDecimal,
+    bookA: overBook,
+    bookB: underBook,
+    stakeA: stakeA.toFixed(0),
+    stakeB: stakeB.toFixed(0),
+    guaranteedPayout: (stakeA * overDecimal).toFixed(2)
+  };
+}
 
 // ─── SELECT A LEG ───
 function selectLeg(btn, game) {
@@ -328,20 +311,16 @@ function selectLeg(btn, game) {
   const market = btn.dataset.market;
   const selection = btn.dataset.selection;
   const label = btn.dataset.label;
-  const odds = parseFloat(btn.dataset.odds) || 1.91;   
+  const odds = parseFloat(btn.dataset.odds) || 1.91;
 
-  // Remove previously selected leg from same game (one leg per game)
   selectedLegs = selectedLegs.filter(l => l.eventId !== eventId);
 
-  // Toggle: if already selected, remove it
   const alreadySelected = selectedLegs.find(l => l.eventId === eventId && l.market === market && l.selection === selection);
   if (alreadySelected) {
     selectedLegs = selectedLegs.filter(l => !(l.eventId === eventId && l.market === market && l.selection === selection));
-    // Remove visual selection
     document.querySelectorAll(`.odds-row[data-event-id="${eventId}"] .odds-btn`).forEach(b => b.classList.remove('selected'));
   } else {
     selectedLegs.push({ eventId, market, selection, odds, label });
-    // Update visual: highlight this button, unhighlight others in same game
     document.querySelectorAll(`.odds-row[data-event-id="${eventId}"] .odds-btn`).forEach(b => b.classList.remove('selected'));
     btn.classList.add('selected');
   }
@@ -360,17 +339,14 @@ function updateParlayBar() {
     return;
   }
 
-  // Convert all to decimal odds and multiply
   let decimalProduct = 1;
   selectedLegs.forEach(leg => {
     decimalProduct *= leg.odds;
   });
 
-  // Convert to American odds for display
   const american = decimalToAmerican(decimalProduct);
   combinedOddsEl.textContent = american;
 
-  // Payout
   const stake = parseFloat(stakeInput.value) || 0;
   const payout = stake * decimalProduct;
   potentialPayoutEl.textContent = `$${payout.toFixed(2)}`;
@@ -399,7 +375,6 @@ function renderSelectedLegs() {
       selectedLegs.splice(i, 1);
       updateParlayBar();
       renderSelectedLegs();
-      // Remove visual highlight
       document.querySelectorAll(`.odds-row[data-event-id="${leg.eventId}"] .odds-btn`).forEach(b => b.classList.remove('selected'));
     });
     selectedLegsEl.appendChild(div);
@@ -421,13 +396,11 @@ stakeInput.addEventListener('input', updateParlayBar);
 async function toggleProps(eventId, league, containerEl) {
   const propsDiv = containerEl.querySelector('.props-section');
 
-  // If already open, close it
   if (propsDiv && propsDiv.classList.contains('open')) {
     propsDiv.classList.remove('open');
     return;
   }
 
-  // If not yet loaded, fetch it
   if (!propsDiv) {
     const newDiv = document.createElement('div');
     newDiv.className = 'props-section loading-props';
@@ -458,8 +431,6 @@ function renderProps(container, data, eventId, league) {
     return;
   }
 
-  // Collect all unique prop markets across all books
-  // Structure: { marketKey: { label, players: [{ name, overLine, overPrice, underLine, underPrice, book }] } }
   const propsByMarket = {};
 
   bookmakers.forEach(book => {
@@ -499,7 +470,6 @@ function renderProps(container, data, eventId, league) {
     });
   });
 
-  // Build HTML
   let html = '';
   const marketLabels = {
     'player_points': 'Points', 'player_rebounds': 'Rebounds', 'player_assists': 'Assists',
@@ -512,8 +482,6 @@ function renderProps(container, data, eventId, league) {
   Object.keys(propsByMarket).forEach(marketKey => {
     const label = marketLabels[marketKey] || marketKey;
     const players = Object.entries(propsByMarket[marketKey].players);
-
-    // Sort players by over price (best first), show top 5
     players.sort((a, b) => (b[1].overPrice || 0) - (a[1].overPrice || 0));
     const topPlayers = players.slice(0, 5);
 
@@ -547,7 +515,6 @@ function renderProps(container, data, eventId, league) {
   container.classList.add('open');
   container.classList.remove('loading-props');
 
-  // Attach click handlers to prop buttons
   container.querySelectorAll('.prop-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       const eventId = btn.dataset.eventId;
@@ -556,7 +523,6 @@ function renderProps(container, data, eventId, league) {
       const odds = parseFloat(btn.dataset.odds) || 1.91;
       const label = btn.dataset.label;
 
-      // One leg per game (same as main odds)
       selectedLegs = selectedLegs.filter(l => l.eventId !== eventId);
 
       const alreadySelected = selectedLegs.find(l => l.eventId === eventId && l.market === market && l.selection === selection);
@@ -573,7 +539,7 @@ function renderProps(container, data, eventId, league) {
       renderSelectedLegs();
     });
   });
-}   
+}
 
 // ─── FETCH LIVE SCORES AND ANNOTATE GAME CARDS ───
 async function updateScores() {
@@ -583,27 +549,8 @@ async function updateScores() {
     const data = await res.json();
 
     const events = data.events || [];
-    const scoreMap = {}; // eventId → { status, score, clock }
 
-    events.forEach(evt => {
-      const status = evt.status?.type?.shortDetail || '';
-      const awayScore = evt.competitions?.[0]?.competitors?.find(c => c.homeAway === 'away')?.score;
-      const homeScore = evt.competitions?.[0]?.competitors?.find(c => c.homeAway === 'home')?.score;
-      scoreMap[evt.id] = {
-        status: status,
-        score: `${awayScore} - ${homeScore}`,
-        isLive: evt.status?.type?.state === 'in',
-        isFinal: evt.status?.type?.state === 'post'
-      };
-    });
-
-    // Annotate game cards
     document.querySelectorAll('.game-card').forEach(card => {
-      const eventId = card.querySelector('.odds-row')?.dataset.eventId;
-      if (!eventId) return;
-
-      // ESPN event IDs and PropLine event IDs are different.
-      // Match by team names instead:
       const teamsLabel = card.querySelector('.game-teams-label')?.textContent || '';
       const match = events.find(evt => {
         const away = evt.competitions?.[0]?.competitors?.find(c => c.homeAway === 'away')?.team?.displayName || '';
@@ -617,7 +564,6 @@ async function updateScores() {
       const awayScore = match.competitions?.[0]?.competitors?.find(c => c.homeAway === 'away')?.score || '0';
       const homeScore = match.competitions?.[0]?.competitors?.find(c => c.homeAway === 'home')?.score || '0';
 
-      // Remove old score badge if exists
       const oldBadge = card.querySelector('.score-badge');
       if (oldBadge) oldBadge.remove();
 
@@ -632,7 +578,6 @@ async function updateScores() {
         badge.textContent = `FINAL  ${awayScore} - ${homeScore}`;
         card.querySelector('.game-header').prepend(badge);
 
-        // Disable odds buttons for finished games
         card.querySelectorAll('.odds-btn').forEach(btn => {
           btn.disabled = true;
           btn.style.opacity = '0.4';
@@ -643,10 +588,53 @@ async function updateScores() {
   } catch (err) {
     console.error('Score update error:', err);
   }
-}   
+}
+
+// ─── TEAM ABBREVIATION HELPERS ───
+const teamAbbrevs = {
+  'Buffalo Bills': 'buf', 'Kansas City Chiefs': 'kc', 'San Francisco 49ers': 'sf',
+  'Dallas Cowboys': 'dal', 'New England Patriots': 'ne', 'Baltimore Ravens': 'bal',
+  'Los Angeles Rams': 'lar', 'Philadelphia Eagles': 'phi', 'Green Bay Packers': 'gb',
+  'Detroit Lions': 'det', 'Cincinnati Bengals': 'cin', 'Tampa Bay Buccaneers': 'tb',
+  'Minnesota Vikings': 'min', 'Las Vegas Raiders': 'lv', 'New York Jets': 'nyj',
+  'Arizona Cardinals': 'ari', 'Los Angeles Chargers': 'lac', 'New Orleans Saints': 'no',
+  'Jacksonville Jaguars': 'jax', 'Pittsburgh Steelers': 'pit', 'Miami Dolphins': 'mia',
+  'Carolina Panthers': 'car', 'Atlanta Falcons': 'atl', 'Houston Texans': 'hou',
+  'Indianapolis Colts': 'ind', 'Chicago Bears': 'chi', 'New York Giants': 'nyg',
+  'Seattle Seahawks': 'sea', 'Denver Broncos': 'den', 'Washington Commanders': 'wsh',
+  'Tennessee Titans': 'ten',
+  'Los Angeles Lakers': 'lal', 'Boston Celtics': 'bos', 'Golden State Warriors': 'gs',
+  'Denver Nuggets': 'den', 'Milwaukee Bucks': 'mil', 'Philadelphia 76ers': 'phi',
+  'Dallas Mavericks': 'dal', 'Oklahoma City Thunder': 'okc', 'Miami Heat': 'mia',
+  'Phoenix Suns': 'phx', 'New York Knicks': 'nyk', 'Cleveland Cavaliers': 'cle',
+  'Sacramento Kings': 'sac', 'Minnesota Timberwolves': 'min', 'Orlando Magic': 'orl',
+  'Utah Jazz': 'uta', 'Indiana Pacers': 'ind', 'San Antonio Spurs': 'sas',
+  'Memphis Grizzlies': 'mem', 'Atlanta Hawks': 'atl', 'Brooklyn Nets': 'bkn',
+  'New Orleans Pelicans': 'nop', 'Charlotte Hornets': 'cha', 'Portland Trail Blazers': 'por',
+  'Toronto Raptors': 'tor', 'Houston Rockets': 'hou', 'Los Angeles Clippers': 'lac',
+  'Chicago Bulls': 'chi', 'Washington Wizards': 'wsh', 'Detroit Pistons': 'det',
+  'New York Yankees': 'nyy', 'Los Angeles Dodgers': 'lad', 'Boston Red Sox': 'bos',
+  'Houston Astros': 'hou', 'Philadelphia Phillies': 'phi', 'Atlanta Braves': 'atl',
+  'San Francisco Giants': 'sf', 'Chicago Cubs': 'chc', 'Milwaukee Brewers': 'mil',
+  'Cleveland Guardians': 'cle', 'Toronto Blue Jays': 'tor', 'Tampa Bay Rays': 'tb',
+  'Detroit Tigers': 'det', 'New York Mets': 'nym', 'St. Louis Cardinals': 'stl',
+  'Arizona Diamondbacks': 'ari', 'Colorado Rockies': 'col', 'San Diego Padres': 'sd',
+  'Seattle Mariners': 'sea', 'Chicago White Sox': 'cws', 'Baltimore Orioles': 'bal',
+  'Washington Nationals': 'wsh', 'Pittsburgh Pirates': 'pit', 'Cincinnati Reds': 'cin',
+  'Kansas City Royals': 'kc', 'Texas Rangers': 'tex', 'Minnesota Twins': 'min',
+  'Los Angeles Angels': 'lan', 'Oakland Athletics': 'oak', 'Miami Marlins': 'mia'
+};
+
+function awayAbbrev(teamName) {
+  return teamAbbrevs[teamName] || teamName.replace(/[^a-zA-Z]/g, '').substring(0, 3).toLowerCase();
+}
+
+function homeAbbrev(teamName) {
+  return teamAbbrevs[teamName] || teamName.replace(/[^a-zA-Z]/g, '').substring(0, 3).toLowerCase();
+}
 
 // ─── INITIAL LOAD ───
-loadEvents();       // After rendering games, fetch live scores to annotate them
-    updateScores();   
-	// Auto-refresh scores every 30 seconds
+loadEvents();
+
+// Auto-refresh scores every 30 seconds
 setInterval(updateScores, 30000);   

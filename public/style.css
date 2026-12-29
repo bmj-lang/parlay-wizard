@@ -335,3 +335,25 @@ body {
   margin-top: 8px;
   color: #666;
 }   
+
+.arb-badge {
+  margin: 0 16px 16px;
+  padding: 10px 14px;
+  background: #1a3a2a;
+  border: 1px solid #2ecc71;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.arb-label {
+  display: block;
+  color: #2ecc71;
+  font-weight: 700;
+  font-size: 14px;
+  margin-bottom: 4px;
+}
+
+.arb-detail {
+  color: #a0d8b0;
+  font-size: 11px;
+}   

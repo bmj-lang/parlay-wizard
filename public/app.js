@@ -196,11 +196,9 @@ function extractBestOdds(game) {
     overTotal: 0, overTotalAmerican: 'N/A', overTotalBook: '',
     underTotal: 0, underTotalAmerican: 'N/A', underTotalBook: '',
     totalLine: '',
-    // EV fields
     awayMLEV: 0, homeMLEV: 0,
     awaySpreadEV: 0, homeSpreadEV: 0,
     overTotalEV: 0, underTotalEV: 0,
-    // All book odds for fair line calculation
     allML: { away: [], home: [] },
     allSpread: { away: [], home: [] },
     allTotal: { over: [], under: [] }
@@ -219,10 +217,8 @@ function extractBestOdds(game) {
       if (market.key === 'h2h') {
         outcomes.forEach(o => {
           const decimal = americanToDecimal(o.price);
-          // Collect ALL for EV
           if (o.description === away) result.allML.away.push(decimal);
           if (o.description === home) result.allML.home.push(decimal);
-          // Track best
           if (o.description === away && decimal > result.awayML) {
             result.awayML = decimal;
             result.awayMLAmerican = formatAmerican(o.price);
@@ -239,10 +235,8 @@ function extractBestOdds(game) {
       if (market.key === 'spreads') {
         outcomes.forEach(o => {
           const decimal = americanToDecimal(o.price);
-          // Collect ALL for EV
           if (o.description === away) result.allSpread.away.push(decimal);
           if (o.description === home) result.allSpread.home.push(decimal);
-          // Track best
           if (o.description === away && decimal > result.awaySpread) {
             result.awaySpread = decimal;
             result.awaySpreadAmerican = formatAmerican(o.price);
@@ -261,10 +255,8 @@ function extractBestOdds(game) {
       if (market.key === 'totals') {
         outcomes.forEach(o => {
           const decimal = americanToDecimal(o.price);
-          // Collect ALL for EV
           if (o.name === 'Over') result.allTotal.over.push(decimal);
           if (o.name === 'Under') result.allTotal.under.push(decimal);
-          // Track best
           if (o.name === 'Over') {
             result.totalLine = o.point !== undefined ? o.point : '';
             if (decimal > result.overTotal) {
@@ -286,7 +278,6 @@ function extractBestOdds(game) {
     });
   });
 
-  // ─── CALCULATE EV FOR EACH OUTCOME ───
   function calcEV(bestDecimal, allDecimals) {
     if (!bestDecimal || allDecimals.length < 2) return 0;
     const totalImplied = allDecimals.reduce((sum, d) => sum + (1 / d), 0);
@@ -730,7 +721,134 @@ function homeAbbrev(teamName) {
   return teamAbbrevs[teamName] || teamName.replace(/[^a-zA-Z]/g, '').substring(0, 3).toLowerCase();
 }
 
+// ─── SAVED PARLAYS (localStorage) ───
+const STORAGE_KEY = 'parlay_wizard_saved';
+
+function getSavedParlays() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+  } catch {
+    return [];
+  }
+}
+
+function saveParlaysToStorage(parlays) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(parlays));
+  document.getElementById('saved-count').textContent = parlays.length;
+}
+
+function saveCurrentParlay() {
+  if (selectedLegs.length === 0) return;
+
+  const parlays = getSavedParlays();
+  const stake = parseFloat(stakeInput.value) || 100;
+  let decimalProduct = 1;
+  selectedLegs.forEach(leg => decimalProduct *= leg.odds);
+
+  parlays.push({
+    id: Date.now().toString(),
+    timestamp: new Date().toISOString(),
+    league: currentLeague,
+    legs: JSON.parse(JSON.stringify(selectedLegs)),
+    stake: stake,
+    combinedDecimal: decimalProduct,
+    combinedAmerican: decimalToAmerican(decimalProduct),
+    payout: (stake * decimalProduct).toFixed(2)
+  });
+
+  saveParlaysToStorage(parlays);
+  renderSavedList();
+}
+
+function renderSavedList() {
+  const parlays = getSavedParlays();
+  const listEl = document.getElementById('saved-list');
+
+  if (parlays.length === 0) {
+    listEl.innerHTML = '<p class="loading">No saved parlays yet.</p>';
+    return;
+  }
+
+  listEl.innerHTML = '';
+  [...parlays].reverse().forEach(p => {
+    const date = new Date(p.timestamp).toLocaleString('en-US', {
+      month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'
+    });
+    const legsText = p.legs.map(l => l.label).join(' + ');
+
+    const div = document.createElement('div');
+    div.className = 'saved-item';
+    div.innerHTML = `
+      <div class="saved-item-header">
+        <span class="saved-league">${p.league.toUpperCase()}</span>
+        <span class="saved-date">${date}</span>
+        <span class="saved-odds">${p.combinedAmerican}</span>
+        <span class="saved-payout">$${p.payout}</span>
+      </div>
+      <div class="saved-legs">${legsText}</div>
+      <div class="saved-item-actions">
+        <button class="btn-load" data-id="${p.id}">Load</button>
+        <button class="btn-delete" data-id="${p.id}">Delete</button>
+      </div>
+    `;
+
+    div.querySelector('.btn-load').addEventListener('click', () => loadSavedParlay(p.id));
+    div.querySelector('.btn-delete').addEventListener('click', () => deleteSavedParlay(p.id));
+
+    listEl.appendChild(div);
+  });
+}
+
+function loadSavedParlay(id) {
+  const parlays = getSavedParlays();
+  const parlay = parlays.find(p => p.id === id);
+  if (!parlay) return;
+
+  currentLeague = parlay.league;
+  document.querySelectorAll('.league-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.league === currentLeague);
+  });
+
+  selectedLegs = JSON.parse(JSON.stringify(parlay.legs));
+  stakeInput.value = parlay.stake;
+
+  loadEvents();
+  setTimeout(() => {
+    selectedLegs.forEach(leg => {
+      const btn = document.querySelector(
+        `.odds-row[data-event-id="${leg.eventId}"] .odds-btn[data-market="${leg.market}"][data-selection="${leg.selection}"]`
+      );
+      if (btn) btn.classList.add('selected');
+    });
+    updateParlayBar();
+    renderSelectedLegs();
+  }, 2000);
+
+  document.getElementById('saved-panel').classList.remove('open');
+}
+
+function deleteSavedParlay(id) {
+  let parlays = getSavedParlays();
+  parlays = parlays.filter(p => p.id !== id);
+  saveParlaysToStorage(parlays);
+  renderSavedList();
+}
+
+// ─── SAVED PANEL EVENT HANDLERS ───
+document.getElementById('save-parlay').addEventListener('click', saveCurrentParlay);
+
+document.getElementById('toggle-saved').addEventListener('click', () => {
+  const panel = document.getElementById('saved-panel');
+  panel.classList.toggle('open');
+  if (panel.classList.contains('open')) renderSavedList();
+});
+
+document.getElementById('close-saved').addEventListener('click', () => {
+  document.getElementById('saved-panel').classList.remove('open');
+});
+
 // ─── INITIAL LOAD ───
+saveParlaysToStorage(getSavedParlays());
 loadEvents();
 
 // Auto-refresh scores every 30 seconds

@@ -32,12 +32,25 @@
     </div>
     <div class="parlay-actions">
       <input type="number" id="stake-input" placeholder="Stake $" min="1" value="100">
+      <button id="save-parlay" class="btn-save">Save</button>
       <button id="clear-parlay" class="btn-clear">Clear</button>
     </div>
   </div>
 
   <!-- Selected Legs -->
   <div id="selected-legs" class="selected-legs"></div>
+
+  <!-- Toggle button for saved panel -->
+  <button id="toggle-saved" class="btn-toggle-saved">💾 Saved (<span id="saved-count">0</span>)</button>
+
+  <!-- Saved Parlays Panel -->
+  <div id="saved-panel" class="saved-panel">
+    <div class="saved-header">
+      <h3>Saved Parlays</h3>
+      <button id="close-saved" class="btn-close">✕</button>
+    </div>
+    <div id="saved-list" class="saved-list"></div>
+  </div>
 
   <script src="app.js"></script>
 </body>

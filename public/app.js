@@ -305,7 +305,7 @@ function detectArbitrage(overDecimal, underDecimal, overBook, underBook) {
   };
 }
 
-// ─── SELECT A LEG ───
+// ─── SELECT A LEG (allows up to 3 per game for SGP) ───
 function selectLeg(btn, game) {
   const eventId = btn.closest('.odds-row').dataset.eventId;
   const market = btn.dataset.market;
@@ -313,23 +313,37 @@ function selectLeg(btn, game) {
   const label = btn.dataset.label;
   const odds = parseFloat(btn.dataset.odds) || 1.91;
 
-  selectedLegs = selectedLegs.filter(l => l.eventId !== eventId);
-
+  // Check if this exact leg is already selected
   const alreadySelected = selectedLegs.find(l => l.eventId === eventId && l.market === market && l.selection === selection);
+
   if (alreadySelected) {
+    // Deselect
     selectedLegs = selectedLegs.filter(l => !(l.eventId === eventId && l.market === market && l.selection === selection));
-    document.querySelectorAll(`.odds-row[data-event-id="${eventId}"] .odds-btn`).forEach(b => b.classList.remove('selected'));
   } else {
+    // Enforce max 3 legs per game
+    const sameGameLegs = selectedLegs.filter(l => l.eventId === eventId);
+    if (sameGameLegs.length >= 3) {
+      const oldestIdx = selectedLegs.findIndex(l => l.eventId === eventId);
+      selectedLegs.splice(oldestIdx, 1);
+    }
     selectedLegs.push({ eventId, market, selection, odds, label });
-    document.querySelectorAll(`.odds-row[data-event-id="${eventId}"] .odds-btn`).forEach(b => b.classList.remove('selected'));
-    btn.classList.add('selected');
   }
+
+  // Update visual highlights for this game
+  document.querySelectorAll(`.odds-row[data-event-id="${eventId}"] .odds-btn`).forEach(b => {
+    const isSelected = selectedLegs.some(l =>
+      l.eventId === eventId &&
+      l.market === b.dataset.market &&
+      l.selection === b.dataset.selection
+    );
+    b.classList.toggle('selected', isSelected);
+  });
 
   updateParlayBar();
   renderSelectedLegs();
 }
 
-// ─── UPDATE PARLAY BAR ───
+// ─── UPDATE PARLAY BAR (with SGP correlation haircut) ───
 function updateParlayBar() {
   legCountEl.textContent = `${selectedLegs.length} leg${selectedLegs.length !== 1 ? 's' : ''}`;
 
@@ -339,13 +353,35 @@ function updateParlayBar() {
     return;
   }
 
+  // Group legs by event to detect SGP legs
+  const legsByEvent = {};
+  selectedLegs.forEach(leg => {
+    if (!legsByEvent[leg.eventId]) legsByEvent[leg.eventId] = [];
+    legsByEvent[leg.eventId].push(leg);
+  });
+
+  const eventsWithLegs = Object.keys(legsByEvent);
+  const isSGP = eventsWithLegs.some(eid => legsByEvent[eid].length > 1);
+
   let decimalProduct = 1;
   selectedLegs.forEach(leg => {
     decimalProduct *= leg.odds;
   });
 
+  // Apply SGP correlation haircut if multiple legs from same game
+  if (isSGP) {
+    let sgpMultiplier = 1;
+    eventsWithLegs.forEach(eid => {
+      const count = legsByEvent[eid].length;
+      if (count > 1) {
+        sgpMultiplier *= Math.pow(0.85, count - 1);
+      }
+    });
+    decimalProduct *= sgpMultiplier;
+  }
+
   const american = decimalToAmerican(decimalProduct);
-  combinedOddsEl.textContent = american;
+  combinedOddsEl.textContent = isSGP ? `SGP ${american}` : american;
 
   const stake = parseFloat(stakeInput.value) || 0;
   const payout = stake * decimalProduct;
@@ -375,7 +411,14 @@ function renderSelectedLegs() {
       selectedLegs.splice(i, 1);
       updateParlayBar();
       renderSelectedLegs();
-      document.querySelectorAll(`.odds-row[data-event-id="${leg.eventId}"] .odds-btn`).forEach(b => b.classList.remove('selected'));
+      document.querySelectorAll(`.odds-row[data-event-id="${leg.eventId}"] .odds-btn`).forEach(b => {
+        const isSelected = selectedLegs.some(l =>
+          l.eventId === leg.eventId &&
+          l.market === b.dataset.market &&
+          l.selection === b.dataset.selection
+        );
+        b.classList.toggle('selected', isSelected);
+      });
     });
     selectedLegsEl.appendChild(div);
   });
@@ -517,23 +560,43 @@ function renderProps(container, data, eventId, league) {
 
   container.querySelectorAll('.prop-btn').forEach(btn => {
     btn.addEventListener('click', () => {
-      const eventId = btn.dataset.eventId;
-      const market = btn.dataset.market;
-      const selection = btn.dataset.selection;
+      const evtId = btn.dataset.eventId;
+      const mkt = btn.dataset.market;
+      const sel = btn.dataset.selection;
       const odds = parseFloat(btn.dataset.odds) || 1.91;
       const label = btn.dataset.label;
 
-      selectedLegs = selectedLegs.filter(l => l.eventId !== eventId);
+      const alreadySelected = selectedLegs.find(l => l.eventId === evtId && l.market === mkt && l.selection === sel);
 
-      const alreadySelected = selectedLegs.find(l => l.eventId === eventId && l.market === market && l.selection === selection);
       if (alreadySelected) {
-        selectedLegs = selectedLegs.filter(l => !(l.eventId === eventId && l.market === market && l.selection === selection));
-        container.querySelectorAll('.prop-btn').forEach(b => b.classList.remove('selected'));
+        selectedLegs = selectedLegs.filter(l => !(l.eventId === evtId && l.market === mkt && l.selection === sel));
       } else {
-        selectedLegs.push({ eventId, market, selection, odds, label });
-        container.querySelectorAll('.prop-btn').forEach(b => b.classList.remove('selected'));
-        btn.classList.add('selected');
+        const sameGameLegs = selectedLegs.filter(l => l.eventId === evtId);
+        if (sameGameLegs.length >= 3) {
+          const oldestIdx = selectedLegs.findIndex(l => l.eventId === evtId);
+          selectedLegs.splice(oldestIdx, 1);
+        }
+        selectedLegs.push({ eventId: evtId, market: mkt, selection: sel, odds, label });
       }
+
+      container.querySelectorAll('.prop-btn').forEach(b => {
+        const isSelected = selectedLegs.some(l =>
+          l.eventId === evtId &&
+          l.market === b.dataset.market &&
+          l.selection === b.dataset.selection
+        );
+        b.classList.toggle('selected', isSelected);
+      });
+
+      // Also update main odds row highlights
+      document.querySelectorAll(`.odds-row[data-event-id="${evtId}"] .odds-btn`).forEach(b => {
+        const isSelected = selectedLegs.some(l =>
+          l.eventId === evtId &&
+          l.market === b.dataset.market &&
+          l.selection === b.dataset.selection
+        );
+        b.classList.toggle('selected', isSelected);
+      });
 
       updateParlayBar();
       renderSelectedLegs();
